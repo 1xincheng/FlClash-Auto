@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">随行开关</string>
+    <string name="watch_name">随行开关</string>
+    <string name="watch_summary">仅按前台应用的包名控制 FlClash</string>
+    <string name="watch_description">开启自动开关后，仅从窗口切换事件中取应用包名，用于判断是否在你选择的应用中。离开后按设定的延迟断开自动建立的连接。不读取屏幕文字，不截图，不代替你点击，不记录使用历史，不联网。可随时在随行开关内暂停，或在此关闭该服务。</string>
+    <color name="icon_bg">#134944</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#147866</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F2F6F5</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
