@@ -26,7 +26,10 @@ final class Bridge {
         return new Intent(on?ACTION_START:ACTION_STOP)
                 .addCategory(Intent.CATEGORY_DEFAULT)
                 .setPackage(Foreground.FL)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                // An automated command is not a user navigating away from the
+                // current player. Suppress Android's normal onUserLeaveHint.
+                .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                        | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
                         | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
     }
     static ComponentName resolve(Context c,boolean on) {

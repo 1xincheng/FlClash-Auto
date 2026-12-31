@@ -12,6 +12,142 @@ public final class RuleTest {
         Rules.Cmd actual=r.update(selected,vpn,now);
         yes(actual==expected,"expected "+expected+" but got "+actual+" at "+now+", mode "+r.mode);
     }
+    // The OS adapter is replaced by a small fixture. These are constructed
+    // event sequences, not logs captured from any user's phone.
+    static final String YT="com.google.android.youtube", X="com.twitter.android",
+        HOME="com.miui.home", WECHAT="com.tencent.mm", KEYBOARD="com.example.keyboard";
+    static final class Fixture implements Foreground.Pages {
+        final Foreground front=new Foreground();
+        final java.util.Set<String> group=new java.util.HashSet<>(Arrays.asList(Foreground.INITIAL));
+        final Rules rules=new Rules();
+        int checksForPage;
+        @Override public boolean registered(String pkg,String page){
+            checksForPage++;
+            return page.equals(pkg+".MainActivity") || page.equals(pkg+".PlaybackActivity")
+                || page.equals(HOME+".launcher.Launcher") || page.equals(Foreground.QUICK);
+        }
+        @Override public boolean launchable(String pkg){
+            return pkg.equals(WECHAT) || pkg.equals(Foreground.FL) || group.contains(pkg);
+        }
+        boolean event(String pkg,String page,boolean pane){
+            return front.accept(pkg,page,pane,KEYBOARD,HOME,group,this,false,-1,100L);
+        }
+        boolean open(String pkg){return event(pkg,pkg+".MainActivity",false);}
+        void noChange(String pkg,String page,boolean pane){
+            boolean prior=front.inside();
+            yes(!event(pkg,page,pane),"false transition: "+pkg+" / "+page);
+            yes(front.inside()==prior,"ignored event changed state");
+        }
+        void tick(long vpn,long time,Rules.Cmd expected){
+            test(rules,front.inside(),vpn,time,expected);
+        }
+    }
+    static void testAppTriggers(){
+        Fixture f=new Fixture();
+        yes(!f.front.inside(),"cold start");
+        f.noChange(null,null,false);
+        f.noChange(YT,null,false);
+        f.noChange(YT,"android.widget.FrameLayout",false);
+        f.noChange(YT,YT+".MainActivity",true);
+        f.noChange(YT,"org.chromium.dialog.CustomView",false);
+        f.noChange(WECHAT,WECHAT+".MainActivity",false);
+        for(String p:Foreground.INITIAL){
+            yes(f.open(p) && f.front.inside(),"missed selected app "+p);
+            yes(f.event(HOME,HOME+".launcher.Launcher",false) && !f.front.inside(),"missed home");
+        }
+        yes(f.open(YT),"YouTube opened");
+        f.tick(0,0,START); f.tick(123,350,NONE);
+        int before=f.checksForPage;
+        f.noChange(YT,YT+".PlaybackActivity",false);
+        f.noChange(YT,YT+".MainActivity",false);
+        f.noChange(X,X+".MainActivity",false);
+        yes(f.checksForPage==before,"same group should require no page lookup");
+        for(String pkg:new String[]{null,"","android","com.android.systemui","com.android.vpndialogs",
+                "com.android.permissioncontroller","com.google.android.permissioncontroller",KEYBOARD}){
+            f.noChange(pkg,pkg+".MainActivity",false);
+        }
+        f.noChange(Foreground.FL,Foreground.QUICK,false);
+        f.noChange(Foreground.FL,".QuickActionActivity",false);
+        f.noChange("com.miui.securitycenter","android.widget.FrameLayout",false);
+        f.noChange("com.miui.screenrecorder","android.widget.FrameLayout",true);
+        f.noChange(WECHAT,WECHAT+".MainActivity",true);
+        f.noChange(WECHAT,"android.app.AlertDialog",false);
+        f.noChange(WECHAT,"org.example.InAppOverlay",false);
+        f.noChange("com.example.background","com.example.background.MainActivity",false);
+        f.tick(123,10000,NONE);
+        yes(f.rules.nextCheckMs(10000)==-1,"false exit timer during playback");
+        yes(f.open(WECHAT),"real switch to non-selected app");
+        f.tick(123,12000,NONE);
+        f.noChange(YT,"android.widget.FrameLayout",false);
+        f.tick(123,12499,NONE);
+        yes(f.open(X),"return before deadline");
+        f.tick(123,12499,NONE);
+        f.tick(123,12500,NONE);
+        yes(f.event(HOME,HOME+".launcher.Launcher",false),"back home");
+        f.tick(123,19000,NONE);
+        f.noChange(Foreground.FL,Foreground.QUICK,false);
+        f.tick(123,19499,NONE); f.tick(123,19500,STOP); f.tick(0,19850,NONE);
+        yes(f.rules.nextCheckMs(19850)==-1,"stop should settle");
+        yes(f.event(YT,"android.app.Activity",false),"generic selected Activity");
+        yes(f.open(Foreground.FL),"real FlClash UI must be distinguishable from its command");
+        yes(f.open(YT),"reopen");
+        f.group.add(HOME);
+        yes(f.event(HOME,"android.app.Activity",false) && !f.front.inside(),"home always exits");
+        yes(f.open(X),"X reopened");
+        f.front.reset();yes(!f.front.inside(),"reset must forget membership");
+        // Each delay must tolerate a long overlay, return exactly once on a real
+        // app switch and never stop a VPN that predated the automation.
+        for(Rules.Delay delay:Rules.Delay.values()){
+            for(long existing:new long[]{0,123,Rules.FOREIGN}){
+                f=new Fixture();f.rules.delay=delay;
+                yes(f.open(YT),"start video");
+                f.tick(existing,0,existing==0?START:NONE);
+                long vpn=existing==0?123:existing;
+                f.tick(vpn,350,NONE);
+                f.noChange("com.miui.securitycenter","android.view.View",false);
+                f.noChange(Foreground.FL,Foreground.QUICK,false);
+                f.noChange(HOME,"android.app.Dialog",false);
+                f.tick(vpn,12000,NONE);
+                yes(f.open(WECHAT),"leave video");
+                f.tick(vpn,13000,NONE);
+                f.tick(vpn,13000+delay.ms-1,NONE);
+                f.tick(vpn,13000+delay.ms,existing==0?STOP:NONE);
+                f.tick(vpn,13001+delay.ms,NONE);
+            }
+        }
+    }
+    static void testLauncherAndPip(){
+        String[][] exits={{HOME,HOME+".launcher.Launcher"},{HOME,"android.widget.FrameLayout"},
+            {HOME,null},{HOME,HOME+".launcher.Wrapper"},{WECHAT,"android.app.Activity"},
+            {WECHAT,"android.widget.FrameLayout"},{WECHAT,WECHAT+".MainActivity"}};
+        for(String[] e:exits){
+            Fixture f=new Fixture();yes(f.open(YT),"open before exit");
+            f.tick(0,0,START);f.tick(123,350,NONE);
+            yes(f.event(e[0],e[1],false),"missed exit "+Arrays.toString(e));
+            f.tick(123,1000,NONE);
+            f.noChange(HOME,"android.widget.FrameLayout",false);
+            f.tick(123,1499,NONE);f.tick(123,1500,STOP);f.tick(0,1850,NONE);
+        }
+        Fixture f=new Fixture();
+        yes(f.open(YT) && f.event(HOME,HOME+".launcher.Launcher",true),"launcher pane");
+        yes(f.front.atHome(),"home state");
+        yes(f.open(YT) && f.front.homeFocus(HOME,null,3000),"MIUI fallback without resolver");
+        yes(!f.front.homeFocus(HOME,HOME,3001),"repeated home focus");
+        yes(f.open(YT) && !f.front.homeFocus("android", "android",3002),"chooser must not count as home");
+        f=new Fixture();
+        yes(f.front.accept(YT,YT+".PlaybackActivity",false,KEYBOARD,HOME,f.group,f,true,17,0),"video");
+        f.tick(0,0,START);f.tick(123,350,NONE);
+        yes(f.front.homeFocus(HOME,HOME,1000),"home focus");f.tick(123,1000,NONE);
+        yes(!f.front.accept(YT,YT+".PlaybackActivity",false,KEYBOARD,HOME,f.group,f,false,17,1200),"PiP replay re-entered");
+        f.tick(123,1499,NONE);
+        yes(f.front.accept(YT,YT+".PlaybackActivity",false,KEYBOARD,HOME,f.group,f,true,17,1499),"real return");
+        f.tick(123,1499,NONE);f.tick(123,1500,NONE);
+        yes(f.front.homeFocus(HOME,HOME,2000),"second departure");f.tick(123,2000,NONE);
+        yes(!f.front.accept(YT,YT+".PlaybackActivity",false,KEYBOARD,HOME,f.group,f,false,17,2300),"old window after close");
+        f.tick(123,2500,STOP);f.tick(0,2850,NONE);
+        yes(!f.front.accept(YT,YT+".PlaybackActivity",false,KEYBOARD,HOME,f.group,f,false,17,2900),"PiP reconnected VPN");
+        yes(f.front.accept(X,X+".MainActivity",false,KEYBOARD,HOME,f.group,f,false,24,2901),"other selected app");
+    }
     public static void main(String[] args){
         long mine=123,other=456;
         Rules r=new Rules();
@@ -78,26 +214,8 @@ public final class RuleTest {
         r=new Rules();test(r,true,0,0,START);test(r,true,mine,800,NONE);
         yes(r.pause(other)==NONE,"pause stopped another tunnel");
         yes(Arrays.equals(Foreground.INITIAL,new String[]{"com.twitter.android","com.google.android.youtube","com.android.vending"}),"defaults");
-        Foreground front=new Foreground();
-        java.util.Set<String> group=new java.util.HashSet<>(Arrays.asList(Foreground.INITIAL));
-        String keyboard="com.example.keyboard";
-        yes(!front.inside(),"cold start");
-        for(String pkg:Foreground.INITIAL) {
-            yes(front.accept(pkg,keyboard,group,100),"selected event not recognized");
-            yes(front.inside(),"missed app");
-        }
-        front.sentControl(150);
-        for(String noise:new String[]{null,"","android","com.follow.clash","com.android.systemui",
-                  "com.android.permissioncontroller","com.google.android.permissioncontroller","com.android.vpndialogs",keyboard}) {
-            yes(!front.accept(noise,keyboard,group,180),"transient window changed state");
-            yes(front.inside(),"transient interrupted a group");
-        }
-        yes(front.accept("com.miui.home",keyboard,group,200),"Xiaomi desktop");
-        yes(!front.inside(),"desktop should count as outside");
-        yes(front.accept("com.tencent.mm",keyboard,group,270) && !front.inside(),"WeChat");
-        yes(front.accept("com.follow.clash",keyboard,group,2001) && !front.inside(),"real FlClash UI");
-        front.reset();
-        yes(!front.inside(),"pause must forget membership");
+        testAppTriggers();
+        testLauncherAndPip();
         // Exercise delayed exits, repeated window events and re-entry in the quiet period.
         for (long gap : new long[]{1,100,399,400,600,1200,1900,1999}) {
             r=new Rules();r.delay=Rules.Delay.TWO;yes(r.nextCheckMs(0)==-1,"idle timer");

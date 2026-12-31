@@ -30,10 +30,12 @@ try {
 $nativeOut=Resolve-Path -LiteralPath $out -Relative
 $nativePlatform=Resolve-Path -LiteralPath $Platform -Relative
 $jc=@('-J-Duser.language=en','-J-Duser.country=US','--release','8','-Xlint:-options','-encoding','UTF-8')
-& $javac @jc -d "$out\jvm" "$root\app\src\Rules.java" "$root\app\src\Foreground.java" "$root\tests\RuleTest.java"
+& $javac @jc -d "$out\jvm" "$root\app\src\Rules.java" "$root\app\src\Foreground.java" "$root\app\src\Macro.java" "$root\app\src\MacroBackup.java" "$root\tests\RuleTest.java" "$root\tests\MacroTest.java"
 Confirm-BuildProcess 'test compilation'
 & $java -ea -cp "$out\jvm" local.suixing.flhelper.RuleTest
 Confirm-BuildProcess 'unit tests'
+& $java -ea -cp "$out\jvm" local.suixing.flhelper.MacroTest
+Confirm-BuildProcess 'automation tests'
 & $aapt compile --dir 'app\res' -o "$nativeOut\resources.zip"
 Confirm-BuildProcess 'resource compilation'
 & $aapt link -o "$nativeOut\unsigned.apk" -I $nativePlatform --manifest 'app\AndroidManifest.xml' --java "$nativeOut\gen" "$nativeOut\resources.zip"
@@ -81,16 +83,16 @@ $perm=& $aapt dump permissions "$nativeOut\checked.apk"
 Confirm-BuildProcess 'manifest check'
 $perm
 if (($perm -join ' ') -match 'permission\.(PACKAGE_USAGE_STATS|SYSTEM_ALERT_WINDOW|FOREGROUND_SERVICE|INTERNET|BIND_ACCESSIBILITY_SERVICE|QUERY_ALL_PACKAGES|READ_EXTERNAL_STORAGE|READ_SMS|READ_CONTACTS|RECORD_AUDIO)'){throw 'Unexpected permission'}
-$old=Join-Path $release 'SuiXing-FlClash-1.1.0.apk'
+$old=Join-Path $release 'SuiXing-FlClash-1.1.2.apk'
 if(Test-Path -LiteralPath $old -PathType Leaf) {
  $prev=@(& $java -jar $signer verify --print-certs $old | Select-String 'certificate SHA-256 digest:' | ForEach-Object { $_.Line })
  Confirm-BuildProcess 'previous signer'
  $next=@(& $java -jar $signer verify --print-certs "$out\checked.apk" | Select-String 'certificate SHA-256 digest:' | ForEach-Object { $_.Line })
  Confirm-BuildProcess 'current signer'
  if($prev.Count -ne 1 -or $next.Count -ne 1 -or $prev[0] -ne $next[0]){throw 'Update signer mismatch'}
- Write-Output 'PASS: upgrade signer matches 1.1.0'
+ Write-Output 'PASS: upgrade signer matches 1.1.2'
 }
-$apk=Join-Path $release 'SuiXing-FlClash-1.1.1.apk'
+$apk=Join-Path $release 'SuiXing-Automation-2.0.0.apk'
 [IO.File]::Copy("$out\checked.apk",$apk,$true)
 Get-FileHash -Algorithm SHA256 -LiteralPath $apk | Format-List
 } finally {

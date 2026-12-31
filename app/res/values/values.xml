@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">随行开关</string>
-    <string name="watch_name">随行开关</string>
-    <string name="watch_summary">仅按前台应用的包名控制 FlClash</string>
-    <string name="watch_description">开启自动开关后，仅从窗口切换事件中取应用包名，用于判断是否在你选择的应用中。离开后按设定的延迟断开自动建立的连接。不读取屏幕文字，不截图，不代替你点击，不记录使用历史，不联网。可随时在随行开关内暂停，或在此关闭该服务。</string>
+    <string name="app_name">随行自动化</string>
+    <string name="watch_name">随行自动化</string>
+    <string name="watch_summary">按你启用的规则，在本机执行自动化任务</string>
+    <string name="watch_description">点开始运行后，应用规则根据窗口事件的包名、页面类型、全屏标记、窗口编号和桌面焦点判断应用切换。服务还可响应解锁、电源和时间事件，按你设置的规则提醒、调整媒体音量、打开应用或控制 FlClash。不会读取屏幕文字、截图或代替你点击。规则和变量仅保存在本机，随时可以暂停。</string>
     <color name="icon_bg">#134944</color>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
